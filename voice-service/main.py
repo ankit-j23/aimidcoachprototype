@@ -96,6 +96,7 @@ class TTSRequest(BaseModel):
     text: str
     voice: str = "en-IN-NeerjaNeural"
     rate: str = "+0%"
+    pitch: str = "+0Hz"
 
 
 _EMOJI = re.compile(
@@ -118,12 +119,14 @@ async def tts(req: TTSRequest):
         raise HTTPException(400, "Unknown voice")
     if not re.fullmatch(r"[+-]\d{1,2}%", req.rate):
         raise HTTPException(400, "Bad rate")
+    if not re.fullmatch(r"[+-]\d{1,2}Hz", req.pitch):
+        raise HTTPException(400, "Bad pitch")
     text = clean_for_speech(req.text)[:1500]
     if not text:
         raise HTTPException(400, "Nothing to say")
     audio = bytearray()
     try:
-        async for chunk in edge_tts.Communicate(text, req.voice, rate=req.rate).stream():
+        async for chunk in edge_tts.Communicate(text, req.voice, rate=req.rate, pitch=req.pitch).stream():
             if chunk["type"] == "audio":
                 audio.extend(chunk["data"])
     except Exception as e:  # network / service errors

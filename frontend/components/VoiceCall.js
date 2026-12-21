@@ -16,7 +16,6 @@ export default function VoiceCall({ agent, persona, messages, setMessages, voice
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const orbRef = useRef(null);
-  const endRef = useRef(null);
 
   const activeRef = useRef(false);
   const micRef = useRef(null);
@@ -29,7 +28,6 @@ export default function VoiceCall({ agent, persona, messages, setMessages, voice
   messagesRef.current = messages;
 
   const go = (s) => { stateRef.current = s; setState(s); };
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
   const onLevel = useCallback((lvl) => {
     orbRef.current?.style.setProperty("--lvl", Math.min(1, lvl * 7).toFixed(2));
@@ -129,7 +127,7 @@ export default function VoiceCall({ agent, persona, messages, setMessages, voice
     activeRef.current = true;
     if (messagesRef.current.length === 0) {
       try {
-        await speak(`Hi, I'm ${persona.name}, your ${agent.name}. What's on your mind today?`);
+        await speak(`Hi... ${persona.name} here. So, how are you feeling today?`);
       } catch {}
     }
     callLoop();
@@ -163,7 +161,6 @@ export default function VoiceCall({ agent, persona, messages, setMessages, voice
   }
 
   const live = state !== "idle";
-  const recent = messages.slice(-4);
 
   if (!voiceAvailable) {
     return (
@@ -198,15 +195,7 @@ export default function VoiceCall({ agent, persona, messages, setMessages, voice
         )}
       </div>
 
-      <div className="captions">
-        {recent.map((m, i) => (
-          <div key={messages.length - recent.length + i} className={`cap ${m.role === "user" ? "me" : "bot"}`}>
-            <span className="who">{m.role === "user" ? "You" : persona.name}</span>
-            {m.content || "…"}
-          </div>
-        ))}
-        <div ref={endRef} />
-      </div>
+      <p className="voice-hint muted small">Your conversation is saved in the Text tab.</p>
     </div>
   );
 }

@@ -90,18 +90,32 @@ export class Mic {
 }
 
 // ---------- playback ----------
-let sharedAudio = null;
-const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+let playCtx = null;
+const getCtx = () => (playCtx ??= new (window.AudioContext || window.webkitAudioContext)());
 
-/**
- * Call synchronously inside a click handler. Browsers only let a page play audio
- * if an element was started by a user gesture; we unlock one element and reuse it.
- */
+/** Call synchronously inside a click handler: browsers only allow audio after a user gesture. */
 export function unlockAudio() {
-  if (!sharedAudio) sharedAudio = new Audio();
-  sharedAudio.src = SILENT_WAV;
-  sharedAudio.play().catch(() => {});
+  getCtx().resume().catch(() => {});
   try { window.speechSynthesis?.getVoices(); } catch {}
+}
+
+/** Where the speech starts and ends inside a clip. The TTS pads each clip with ~1.2s of silence. */
+function speechBounds(buffer) {
+  const d = buffer.getChannelData(0);
+  let a = 0;
+  let b = d.length - 1;
+  while (a < b && Math.abs(d[a]) < 0.008) a++;
+  while (b > a && Math.abs(d[b]) < 0.008) b--;
+  const start = Math.max(0, a / buffer.sampleRate - 0.04);
+  const end = Math.min(buffer.duration, b / buffer.sampleRate + 0.1);
+  return { start, length: end - start };
+}
+
+/** How long to breathe after a phrase, in ms. Varies with punctuation, plus a little randomness. */
+export function pauseAfter(text) {
+  const t = text.trim();
+  const base = /(\.{2,}|…)$/.test(t) ? 620 : /[,;:—]$/.test(t) ? 130 : /[?!]$/.test(t) ? 340 : 420;
+  return base * (0.85 + Math.random() * 0.3);
 }
 
 /** Last-resort voice: the browser's built-in speech synthesis. */
@@ -124,13 +138,12 @@ function browserSpeak(text, persona) {
 /** Plays speech chunks one after another, in order. Server audio is preferred; falls back to the browser voice. */
 export class SpeechPlayer {
   constructor({ persona, onStart, onFallback } = {}) {
-    if (!sharedAudio) sharedAudio = new Audio();
-    this.audio = sharedAudio;
     this.persona = persona;
     this.onStart = onStart;
     this.onFallback = onFallback;
     this.chain = Promise.resolve();
     this.stopped = false;
+    this.pause = 0; // owed before the next phrase
   }
   /** text is spoken from blobPromise (server TTS); if that fails, text is spoken by the browser. */
   enqueue(text, blobPromise) {
@@ -141,37 +154,44 @@ export class SpeechPlayer {
       try {
         const blob = await blobPromise;
         if (this.stopped) return;
-        ok = await this._play(blob);
+        const buffer = await getCtx().decodeAudioData(await blob.arrayBuffer());
+        if (this.pause) await this._wait(this.pause);
+        if (this.stopped) return;
+        await this._play(buffer);
+        ok = true;
       } catch {}
       if (!ok && !this.stopped) {
         this.onFallback?.();
         this.onStart?.();
         await browserSpeak(text, this.persona);
       }
+      this.pause = pauseAfter(text);
     });
   }
-  _play(blob) {
+  _wait(ms) {
     return new Promise((resolve) => {
-      const url = URL.createObjectURL(blob);
-      let settled = false;
-      const done = (ok) => {
-        if (settled) return;
-        settled = true;
-        URL.revokeObjectURL(url);
-        this._finishCurrent = null;
-        resolve(ok);
-      };
-      this._finishCurrent = () => done(true);
-      this.audio.onended = () => done(true);
-      this.audio.onerror = () => done(false);
-      this.audio.src = url;
-      this.audio.play().then(() => this.onStart?.()).catch(() => done(false));
+      const timer = setTimeout(resolve, ms);
+      this._finishCurrent = () => { clearTimeout(timer); resolve(); };
+    });
+  }
+  async _play(buffer) {
+    const ctx = getCtx();
+    if (ctx.state !== "running") await ctx.resume();
+    if (this.stopped) return;
+    await new Promise((resolve) => {
+      const { start, length } = speechBounds(buffer);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination);
+      src.onended = resolve;
+      this._finishCurrent = () => { try { src.stop(); } catch {} resolve(); };
+      src.start(0, start, length);
+      this.onStart?.();
     });
   }
   finished() { return this.chain; }
   stop() {
     this.stopped = true;
-    this.audio.pause();
     try { window.speechSynthesis?.cancel(); } catch {}
     this._finishCurrent?.();
   }
@@ -184,7 +204,7 @@ export class SpeechPlayer {
 export function takeSentences(buffer, final = false, first = false) {
   const sentences = [];
   let rest = buffer;
-  let minLen = first ? 14 : 28;
+  let minLen = first ? 10 : 8; // one sentence per clip, so the player controls the pauses
   const re = first ? /[.!?।…,;:—]+["')\]]*(\s+|$)|\n+/g : /[.!?।…]+["')\]]*(\s+|$)|\n+/g;
   for (;;) {
     re.lastIndex = 0;
@@ -198,7 +218,7 @@ export function takeSentences(buffer, final = false, first = false) {
     if (cut < 0) break;
     sentences.push(rest.slice(0, cut).trim());
     rest = rest.slice(cut);
-    minLen = 28;
+    minLen = 8;
   }
   if (final && rest.trim()) { sentences.push(rest.trim()); rest = ""; }
   return { sentences: sentences.filter(Boolean), rest };

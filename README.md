@@ -22,7 +22,7 @@ The voice service only does text-to-speech by default, so it starts instantly. L
 - OpenRouter free keys can expire and its free models are often rate-limited upstream, so it is only a late fallback.
 
 ## Voice
-- Meera = `en-IN-NeerjaNeural`, Arjun = `en-IN-PrabhatNeural` (edit `backend/src/personas.js`). Needs internet.
+- Meera = `hi-IN-SwaraNeural`, Arjun = `hi-IN-MadhurNeural` (edit `backend/src/personas.js`). Needs internet.
 - The reply is spoken sentence by sentence while the model is still writing. Tap the orb to interrupt or send early.
 - Mic needs `localhost` or HTTPS.
 
