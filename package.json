@@ -1,0 +1,12 @@
+{
+  "name": "mindcoach",
+  "private": true,
+  "scripts": {
+    "setup": "npm --prefix backend install && npm --prefix frontend install && cd voice-service && python -m venv .venv && .venv\\Scripts\\python.exe -m pip install -r requirements.txt",
+    "dev": "concurrently -n api,web,voice -c blue,green,magenta \"npm:dev:backend\" \"npm:dev:frontend\" \"npm:dev:voice\"",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:voice": "cd voice-service && .venv\\Scripts\\python.exe -m uvicorn main:app --host 127.0.0.1 --port 5000"
+  },
+  "devDependencies": { "concurrently": "^9.0.0" }
+}

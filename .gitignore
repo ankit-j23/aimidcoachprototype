@@ -1,0 +1,10 @@
+node_modules
+.env
+.env.local
+.next
+.next-test
+.next-build
+.venv
+__pycache__
+*.log
+.vercel

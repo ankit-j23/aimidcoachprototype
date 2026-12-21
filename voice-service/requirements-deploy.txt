@@ -1,0 +1,5 @@
+# Slim install for hosting (text-to-speech only). Speech-to-text is handled by Groq/Gemini.
+edge-tts
+fastapi
+uvicorn
+python-multipart

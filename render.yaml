@@ -1,0 +1,45 @@
+# Render Blueprint: creates both backend services. Frontend goes on Vercel.
+services:
+  - type: web
+    name: mindcoach-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/config
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: LLM_CHAIN
+        value: groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash,openrouter:google/gemma-4-31b-it:free,groq:qwen/qwen3.8-27b
+      - key: STT_CHAIN
+        value: groq,gemini
+      - key: FRONTEND_ORIGIN
+        sync: false   # your Vercel URL, e.g. https://mindcoach.vercel.app
+      - key: VOICE_SERVICE_URL
+        sync: false   # public URL of mindcoach-voice, e.g. https://mindcoach-voice.onrender.com
+      - key: VOICE_SECRET
+        sync: false   # any long random string; must match the voice service
+      - key: ACCESS_CODE
+        sync: false   # invite code visitors must enter (leave empty to disable)
+
+  - type: web
+    name: mindcoach-voice
+    runtime: python
+    rootDir: voice-service
+    plan: free
+    buildCommand: pip install -r requirements-deploy.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: VOICE_SECRET
+        sync: false   # same value as on mindcoach-api

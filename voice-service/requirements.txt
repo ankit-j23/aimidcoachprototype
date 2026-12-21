@@ -1,0 +1,6 @@
+﻿faster-whisper==1.2.1
+av>=14,<17
+edge-tts
+fastapi
+uvicorn[standard]
+python-multipart
